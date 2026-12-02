@@ -1,0 +1,27 @@
+{
+  "project_id": "replace-me",
+  "entity": "Describe what one JSON record represents.",
+  "question": "Describe the scientific question this dataset should answer.",
+  "inclusion_rules": [
+    "Describe the paper claim that includes an object."
+  ],
+  "exclusion_rules": [
+    "Describe a tempting near-match that must stay outside the dataset."
+  ],
+  "identity": {
+    "policy": "exact"
+  },
+  "evidence": {
+    "source_kind": "latex_line"
+  },
+  "storage": {
+    "mode": "one-paper-contribution-per-json",
+    "root": "data/contributions",
+    "object_catalog_root": "data/objects"
+  },
+  "benchmark": {
+    "identity_match": "exact",
+    "quantity_comparison": "strict"
+  },
+  "quantities": []
+}
