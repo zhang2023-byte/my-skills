@@ -28,7 +28,15 @@ Clone this repository and copy any folder under `skills/` into your agent's skil
 | --- | --- | --- |
 | [`gaia-dr4-data-model`](skills/gaia-dr4-data-model/SKILL.md) | Gaia DR4 preliminary catalogue data model reference (tables, columns, units, flags, DataLink products, ADQL joins, and DR3 migration) with an offline schema query CLI. | Python 3 (stdlib only) |
 | [`build-domain-catalog`](skills/build-domain-catalog/SKILL.md) | Staged meta-workflow for building an independent, traceable, evidence-verified scientific literature catalog harness (contract → arXiv acquisition → isolated extraction & validation). | Python 3 (`pip install -r skills/build-domain-catalog/requirements.txt`) |
-| [`reclaim`](skills/reclaim/SKILL.md) | Reclaim comprehension and architectural ownership of a codebase one deep module at a time through plain-language specs, differential tests, independent code reviews, and interactive acceptances. | None (works well alongside `codebase-design`, `grilling`, `domain-modeling`, `tdd`, and `code-review`) |
+| [`reclaim`](skills/reclaim/SKILL.md) | Reclaim comprehension and architectural ownership of a codebase one deep module at a time through plain-language specs, differential tests, independent code reviews, and interactive acceptances. | Depends on [mattpocock/skills](https://github.com/mattpocock/skills) (`codebase-design`, `grilling`, `domain-modeling`, `tdd`, `code-review`) |
+
+### Note on `reclaim` dependencies
+
+`reclaim` orchestrates several foundational skills from [Matt Pocock's `skills` repository](https://github.com/mattpocock/skills) (`codebase-design`, `grilling`, `domain-modeling`, `tdd`, and `code-review`). Install them before using `reclaim`:
+
+```bash
+npx skills add mattpocock/skills
+```
 
 ## License
 
