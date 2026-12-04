@@ -1,329 +1,171 @@
 #!/usr/bin/env python3
-"""Build and audit the local Gaia DR4 draft PDF index (requires PyMuPDF)."""
+"""Rebuild the release 1.0 index from the ESA HTML TOC, product pages and TAP metadata.
 
+Run with --cache DIRECTORY --output FILE. Reuse cached files on subsequent runs.
+Requires Python 3.9+, lxml, and an internet connection for the initial download.
+The public TAP query only requests metadata. No Gaia credentials are used.
+"""
 import argparse
-from collections import Counter
+import csv
 import hashlib
+import io
 import json
-from pathlib import Path
 import re
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from urllib.parse import urlencode, urljoin
+from urllib.request import Request, urlopen
 
-import pymupdf
+from lxml import html
 
+BASE = 'https://gea.esac.esa.int/archive/documentation/GDR4/'
+TAP = 'https://gea.esac.esa.int/tap-server/tap/sync'
+QUERY = "SELECT table_name,column_name,datatype,unit,arraysize,ucd,description FROM TAP_SCHEMA.columns WHERE table_name LIKE 'gaiadr4.%'"
+RELEASE_COUNTS = (141, 120, 21)
 
-TABLE = re.compile(r"([a-z][a-z0-9_]*) \[(TAP|DataLink)\]")
-FIELD = re.compile(r"([A-Za-z][A-Za-z0-9_]*)\s*:\s*(.*)")
-SECTION = re.compile(r"(\d+)\.(\d+)")
-METADATA = re.compile(
-    r"\(\s*((?:boolean|byte|short|int|integer|long|float|double|string|char)"
-    r"(?:\s*\[[^\]\n]*\])*\s*(?:array|matrix)?)\s*(?:,\s*(.+?))?\s*\)\s*$",
-    re.IGNORECASE,
-)
-TOC_ENTRY = re.compile(r"^(\d+\.\d+)\s+([a-z][a-z0-9_]*)\b")
-DOT_PAGE = re.compile(r"(?:\s\.\s|^\s*\.)[^\d]*(\d+)\s*$")
-LAYOUT_FONTS = {"txex", "rtxex", "txsyc"}
-REPLACEMENT = re.compile(r"[\ufffd\ue000-\uf8ff\x00-\x08\x0b\x0c\x0e-\x1f]")
-COLUMN_LABEL = "Columns description:"
+def clean(s):
+    return ' '.join(s.split())
 
+def cached(path, url):
+    if not path.exists():
+        request = Request(url, headers={'User-Agent': 'Gaia-DR4-release-schema-audit/1.0'})
+        with urlopen(request, timeout=150) as response:
+            data = response.read()
+        scratch = path.with_suffix(path.suffix+'.part')
+        scratch.write_bytes(data)
+        scratch.replace(path)
+    return path.read_bytes()
 
-def read_blocks(page):
-    # LaTeX can place a long identifier beyond the physical right page edge.
-    # Keep the embedded glyphs and record affected entries for QA.
-    flags = pymupdf.TEXTFLAGS_TEXT
-    flags &= ~(pymupdf.TEXT_MEDIABOX_CLIP | pymupdf.TEXT_USE_CID_FOR_UNKNOWN_UNICODE)
-    for block in page.get_text("dict", flags=flags, clip=pymupdf.INFINITE_RECT())["blocks"]:
-        lines = []
-        for line in block["lines"]:
-            spans = line["spans"]
-            first = spans[0]
-            if not 110 < line["bbox"][1] < 790 or first["size"] >= 100:
-                continue
-            text = "".join(span["text"] for span in spans).strip()
-            if text:
-                lines.append({
-                    "text": text,
-                    "font": first["font"],
-                    "size": first["size"],
-                    "x": line["bbox"][0],
-                    "y": line["bbox"][1],
-                    "right": line["bbox"][2],
-                    "math": any(span["font"] in LAYOUT_FONTS for span in spans),
-                    "small_math": any(span["size"] < 10 for span in spans)
-                    and any(span["font"].startswith(("rtx", "txs")) for span in spans),
-                })
-        if lines:
-            yield lines
+def load_sections(toc):
+    sections = {}
+    tree = html.fromstring(toc, parser=html.HTMLParser(encoding='utf-8'))
+    for item in tree.xpath('//a[@href]'):
+        match = re.fullmatch(r'(25\.(\d+)\.\d+) ([a-z][a-z0-9_]*)', clean(item.text_content()))
+        if match and int(match[2]) < 20:
+            section, _, table = match.groups()
+            sections[section] = (table, urljoin(BASE, item.get('href')))
+    return sections
 
+def render(node, url):
+    """Use author-supplied LaTeX for math and retain table coordinates and block boundaries."""
+    if not isinstance(node.tag,str):
+        return ''
+    if node.tag == 'math' and node.get('alttext'):
+        return '$'+node.get('alttext')+'$'
+    if node.tag == 'img':
+        return '['+(node.get('alt') or 'figure')+']('+urljoin(url,node.get('src',''))+')'
+    if node.tag == 'br':
+        return '\n'
+    if node.tag == 'tr':
+        cells = [render(c, url).strip() for c in node if c.tag in ('th','td')]
+        return '\n'+' '.join(cells)+' |\n'
+    inner = (node.text or '')+''.join(render(c,url)+(c.tail or '') for c in node)
+    if node.tag in ('td','th'):
+        span = ','.join(f'{a}={node.get(a)}' for a in ('colspan','rowspan') if node.get(a) not in (None,'1'))
+        return ' | '+('['+span+'] ' if span else '')+clean(inner)
+    if node.tag in ('tr','li','p','blockquote','figcaption','div','h2','h3','h4'):
+        return '\n'+inner+'\n'
+    if node.tag == 'sup':return '^('+inner+')'
+    if node.tag == 'sub':return '_('+inner+')'
+    return inner
 
-def printed_contents(document, first_section_page):
-    entries = []
-    pending = None
-    for page in range(2, first_section_page - 1):
-        for lines in read_blocks(document[page]):
-            for line in lines:
-                text = line["text"]
-                entry = TOC_ENTRY.match(text)
-                if entry:
-                    if pending:
-                        raise ValueError(f"Missing printed page for {pending}")
-                    pending = entry.groups()
-                if pending is None:
-                    continue
-                printed_page = DOT_PAGE.search(text)
-                if printed_page:
-                    entries.append((*pending, int(printed_page[1])))
-                    pending = None
-                elif text.isdigit():
-                    entries.append((*pending, int(text)))
-                    pending = None
-    if pending:
-        raise ValueError(f"Missing printed page for {pending}")
-    return entries
+def rich(nodes, url):
+    return '\n'.join(clean(line) for node in nodes for line in render(node,url).splitlines() if clean(line))
 
+def parse_heading(heading):
+    # The last parenthesized group contains the type and optional quantity. Epoch
+    # units and array shapes can themselves contain nested parentheses.
+    level = 0
+    for i in range(len(heading)-1,-1,-1):
+        if heading[i]==')':level+=1
+        elif heading[i]=='(':
+            level-=1
+            if level==0:
+                spec = heading[i+1:-1].strip()
+                typ, _, quantity = spec.partition(',')
+                if not re.match(r'^(?:boolean|byte|short|int(?:eger)?|long|float|double|string|char)(?:\[|$)',typ.strip(),re.I):
+                    break
+                return heading[:i].rstrip(),typ.strip(),quantity.strip() or None
+    raise ValueError(f'Unrecognized field heading: {heading}')
 
-def header_text(lines):
-    return " ".join(line["text"] for line in lines)
-
-
-def join_wrapped_tokens(text, tokens):
-    # The PDF wraps quantity names mid-word even on a single heading block.
-    for name in tokens:
-        letters = r"(?:- )?".join(map(re.escape, name))
-        pattern = r"(?<![A-Za-z])(?=[A-Za-z]+- )" + letters + r"(?![A-Za-z])"
-        text = re.sub(pattern, lambda match: match[0].replace("- ", ""), text, flags=re.IGNORECASE)
-    return text
-
-
-
-def save_field(header, page_number):
-    name, caption = FIELD.fullmatch(header).groups()
-    normalized_caption = join_wrapped_tokens(caption, ("array", "double"))
-    metadata = METADATA.search(normalized_caption)
-    if metadata:
-        label = normalized_caption[:metadata.start()].strip()
-        data_type = re.sub(r"\s*\[\s*\]", "[]", metadata[1].strip())
-        quantity_unit = metadata[2]
-    else:
-        label, data_type, quantity_unit = caption, None, None
-    dimension = unit = None
-    if quantity_unit:
-        normalized_unit = join_wrapped_tokens(quantity_unit, (
-            "Abundances", "Angle", "Dimensionless", "Distance", "Frequency", "Magnitude",
-            "Temperature", "Velocity", "Wavelength", "Density",
-        ))
-        match = re.fullmatch(r"(.*?)\s*\[(.*)\]\s*", normalized_unit)
-        if match:
-            dimension = match[1].strip() or None
-            unit = match[2].strip()
-        else:
-            unit = normalized_unit.strip()
-    return {
-        "name": name, "type": data_type, "unit": unit, "dimension": dimension,
-        "quantity_unit_raw": quantity_unit, "label": label, "heading": header,
-        "page": page_number, "heading_end_page": page_number, "end_page": page_number, "description": "",
-    }
-
-
-def append_body(entry, lines, page_number, page_width):
-    text = "\n".join(line["text"] for line in lines)
-    if "columns" in entry and not entry["description"]:
-        entry["summary"] = " ".join(text.split())
-    entry["description"] += ("\n\n" if entry["description"] else "") + text
-    entry["end_page"] = page_number
-    for key, flagged in (
-        ("encoding_pages", bool(REPLACEMENT.search(text))),
-        ("math_pages", any(line["math"] or line["small_math"] for line in lines)),
-        ("overfull_pages", any(line["right"] > page_width + 1 for line in lines)),
-    ):
-        if flagged:
-            pages = entry.setdefault(key, [])
-            if page_number not in pages:
-                pages.append(page_number)
-
-
-def extract(document):
-    outline = document.get_toc()
-    chapters = [name.strip() for level, name, _ in outline if level == 1]
-    bookmarks = [(name, page) for level, name, page in outline if level == 2]
-    contents = printed_contents(document, outline[0][2])
-    tables = {}
-    table = entry = None
-    heading_count = column_markers = 0
-    for page in document:
-        number = page.number + 1
-        if number < outline[0][2]:
-            continue
-        for block_index, lines in enumerate(read_blocks(page)):
-            first = lines[0]
-            text, size = first["text"], first["size"]
-            if (
-                block_index == 0 and entry is not None and "heading" in entry
-                and entry["type"] is None and not entry["description"]
-                and entry["page"] == number - 1 and 156 < first["y"] < 160
-            ):
-                candidate = save_field(entry["heading"] + " " + header_text(lines), entry["page"])
-                if candidate["type"] is not None and 14 > first["size"] and first["x"] < 75:
-                    candidate["heading_end_page"] = candidate["end_page"] = number
-                    entry.update(candidate)
-                    table["end_page"] = number
-                    continue
-            if size > 16 and (
-                re.fullmatch(r"\d+", text) or text == "References"
-            ):
-                table = entry = None
-                continue
-            if 14 < size < 15:
-                if SECTION.fullmatch(text):
-                    table_heading = TABLE.fullmatch(" ".join(line["text"] for line in lines[1:]))
-                    if not table_heading:
-                        raise ValueError(f"Missing table title for §{text} on PDF p. {number}")
-                    name, access = table_heading.groups()
-                    if name in tables:
-                        raise ValueError(f"Duplicate table heading {name} on PDF p. {number}")
-                    table = tables[name] = {
-                        "section": text,
-                        "chapter": chapters[int(text.split(".")[0]) - 1],
-                        "page": number, "end_page": number, "access": access,
-                        "summary": "", "description": "", "columns": [],
-                    }
-                    entry = table
-                    continue
-                if first["font"] == "rtxbsc":
-                    header = header_text(lines)
-                    if not FIELD.fullmatch(header) or table is None or "columns_page" not in table:
-                        raise ValueError(f"Unexpected column heading {header!r} on PDF p. {number}")
-                    entry = save_field(header, number)
-                    table["columns"].append(entry)
-                    heading_count += 1
-                    table["end_page"] = number
-                    continue
-            if (
-                entry is not None and "heading" in entry and entry["type"] is None
-                and not entry["description"] and entry["page"] == number
-                and METADATA.fullmatch(header_text(lines))
-            ):
-                entry.update(save_field(entry["heading"] + " " + header_text(lines), number))
-                continue
-            if text == COLUMN_LABEL and table is not None:
-                table["columns_page"] = number
-                column_markers += 1
-                entry = None
-                continue
-            if entry is not None:
-                append_body(entry, lines, number, page.rect.width)
-                table["end_page"] = number
-
-    return tables, chapters, bookmarks, contents, heading_count, column_markers
-
-
-def audit(source, tables, chapters, bookmarks, contents, headings, markers, page_count):
-    rows = [(table["section"], name, table["page"]) for name, table in tables.items()]
-    fields = [(name, field) for name, table in tables.items() for field in table["columns"]]
-    total = len(fields)
-    missing_metadata = []
-    empty = []
-    suspicious = []
-    duplicates = []
-    for name, table in tables.items():
-        seen = Counter(field["name"] for field in table["columns"])
-        duplicates.extend(f"`{name}.{field}` ({count} headings)" for field, count in seen.items() if count > 1)
-    for name, field in fields:
-        location = f"`{name}.{field['name']}` (p. {field['page']})"
-        if field["type"] is None:
-            missing_metadata.append(location + f" — {field['heading']}")
-        if not field["description"]:
-            empty.append(location)
-        if not field["label"]:
-            suspicious.append(location + " — missing label")
-        if field["description"] and re.search(r"[-\(\[]\s*$", field["description"]):
-            suspicious.append(location + " — description ends with punctuation consistent with a possible cutoff")
-    no_columns = [f"`{name}`" for name, table in tables.items() if not table["columns"]]
-    no_summary = [f"`{name}`" for name, table in tables.items() if not table["summary"]]
-    encoding = []
-    overfull = []
-    math = []
-    for name, entry in list(tables.items()) + [(f"{n}.{f['name']}", f) for n, f in fields]:
-        for key, collection in (
-            ("encoding_pages", encoding), ("overfull_pages", overfull), ("math_pages", math)
-        ):
-            if key in entry:
-                collection.append(f"`{name}` (pp. {', '.join(map(str, entry[key]))})")
-    actual_bookmarks = [(name, page) for _, name, page in rows]
-    contents_set, bookmarks_set = set(contents), set(bookmarks)
-    access = Counter(table["access"] for table in tables.values())
-    statement = [
-        "# Gaia DR4 draft PDF parse QA", "",
-        f"- Source file `{source.name}`, SHA-256 `{hashlib.sha256(source.read_bytes()).hexdigest()}`.",
-        f"- {page_count} physical pages, {len(chapters)} chapters, {len(rows)} schema entries "
-        f"({access['TAP']} TAP and {access['DataLink']} DataLink).",
-        f"- Printed contents entries {len(contents)}. Exact section, name and page matches "
-        f"{sum(row in contents_set for row in rows)}/{len(rows)}.",
-        f"- PDF outline entries {len(bookmarks)}. Exact name and page matches "
-        f"{sum(row in bookmarks_set for row in actual_bookmarks)}/{len(rows)}.",
-        f"- Found {markers} column section markers and {headings:,} column headings. "
-        f"Retained {total:,} column records.",
-        f"- Tables with zero fields {len(no_columns)}. Missing table descriptions {len(no_summary)}.",
-        f"- Missing column type/metadata {len(missing_metadata)}. Empty column descriptions {len(empty)}. "
-        f"Duplicate headings within one entry {len(duplicates)}.",
-        f"- Potential description cutoffs {len(suspicious)}. Replacement/private-use glyph entries "
-        f"{len(encoding)}. Overfull text entries recovered from the source layer {len(overfull)}. "
-        f"Math-layout candidates {len(math)}.",
-    ]
-    if actual_bookmarks != bookmarks:
-        statement.extend(["", "### Outline differences", ""] + [
-            f"- {name}, body p. {actual}; outline p. {expected}."
-            for (name, actual), (_, expected) in zip(actual_bookmarks, bookmarks) if actual != expected
-        ])
-    if rows != contents:
-        statement.extend(["", "### Printed contents differences", ""] + [
-            f"- §{section} `{name}`, body p. {actual}; printed p. {expected}."
-            for (section, name, actual), (_, _, expected) in zip(rows, contents) if actual != expected
-        ])
-    for title, items in (
-        ("Tables with zero fields", no_columns), ("Missing table summaries", no_summary),
-        ("Missing metadata", missing_metadata), ("Empty descriptions", empty),
-        ("Duplicate headings", duplicates), ("Potential description cutoffs", suspicious),
-        ("Replacement or private-use glyphs", encoding), ("Overfull PDF text", overfull),
-    ):
-        if items:
-            statement.extend(["", f"### {title}", ""] + [f"- {item}" for item in items])
-    statement.extend([
-        "", "Math-layout candidates are discoverable through each entry’s `math_pages`. "
-        "Use the cited source page for equations, superscripts, integrals, fractions, or array geometry.",
-    ])
-    structural_ok = (
-        [name for _, name, _ in rows] == [name for name, _ in bookmarks]
-        and [(section, name) for section, name, _ in rows] == [(section, name) for section, name, _ in contents]
-        and not no_columns and not no_summary and headings == total and markers == len(tables)
-    )
-    return "\n".join(statement) + "\n", structural_ok
-
+def parse_page(raw, sec, name, url):
+    tree=html.fromstring(raw, parser=html.HTMLParser(encoding='utf-8'))
+    section,=tree.xpath('//div[@class="ltx_page_content"]/section')
+    title=clean(section.find('h1').text_content())
+    access=re.search(r'\[(.*?)\]',title)[1]
+    assert title.startswith(f'{sec} {name} '),title
+    crumbs=tree.xpath('//header//a[@rel="up"]/@title')
+    chapter=clean(crumbs[0].split('‣')[0]).split(' ',1)[1]
+    introduction=[];fields=[];body=[];header=None
+    def finish():
+        if header is None:return
+        fname, heading, anchor=header
+        if body and not re.search(r'\)\s*$',heading):
+            possible=clean(body[0].text_content())
+            if possible.startswith('('):
+                heading+=' '+possible
+                body.pop(0)
+        label,typ,quantity=parse_heading(heading)
+        assert label.split(':',1)[0].strip()==fname,(fname,heading)
+        unit=dim=None
+        if quantity:
+            match=re.fullmatch(r'(.*?)\s*\[(.*)\]',quantity)
+            if match:dim,unit=(x.strip() for x in match.groups())
+            else:dim=quantity
+        fields.append(dict(name=fname,type=typ,unit=unit,dimension=dim,quantity_unit_raw=quantity,label=label.split(':',1)[1].strip(),anchor=anchor,description=rich(body,url),
+            links=sorted({urljoin(url, a.get('href')) for node in body for a in node.xpath('.//a[@href]')})))
+    for element in section:
+        if element.tag=='h1' or 'ltx_pagination' in element.get('class',''):continue
+        anchors=element.xpath('./p/span[contains(@class,"ltx_font_smallcaps")]/a[@name]')
+        if anchors:
+            assert len(anchors)==1
+            finish()
+            anchor=anchors[0]
+            fname=clean(anchor.text_content())
+            header=(fname,clean(element.text_content()),anchor.get('id'));body=[]
+        elif header is not None:body.append(element)
+        elif clean(element.text_content())!='Columns description:':introduction.append(element)
+    finish()
+    assert (fields or name.endswith('_supp')) and len(fields)==len({f['name'] for f in fields}),name
+    assert len(fields)==len(section.xpath('.//span[contains(@class,"ltx_font_smallcaps")]/a[@name]')),name
+    desc=rich(introduction,url)
+    summary=next((line for line in desc.splitlines() if not line.startswith('(N.B.')),desc)
+    return dict(section=sec,chapter=chapter,access=access,url=url,summary=summary,description=desc,columns=fields)
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("pdf", type=Path)
-    parser.add_argument("--index", type=Path, required=True)
-    parser.add_argument("--report", type=Path, required=True)
-    args = parser.parse_args()
-    with pymupdf.open(args.pdf) as document:
-        tables, chapters, bookmarks, contents, headings, markers = extract(document)
-        report, structural_ok = audit(
-            args.pdf, tables, chapters, bookmarks, contents, headings, markers, document.page_count
-        )
-    args.report.write_text(report, encoding="utf-8")
-    if not structural_ok:
-        parser.exit(1, "Table / section / column accounting differs. Inspect the QA report.\n")
-    index = {
-        "source": {
-            "filename": args.pdf.name,
-            "sha256": hashlib.sha256(args.pdf.read_bytes()).hexdigest(),
-            "edition": "Gaia DR4: preliminary catalogue data model • Draft D/0 • 2026-05-20",
-            "page_convention": "1-based physical PDF pages",
-        },
-        "tables": tables,
-    }
-    args.index.write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--cache',type=Path,required=True);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
+    a.cache.mkdir(parents=True,exist_ok=True)
+    toc=cached(a.cache/'index.html',BASE)
+    sections=load_sections(toc)
+    def load(item):
+        sec,(name,url)=item
+        raw=cached(a.cache/(sec+'.html'),url)
+        return name,parse_page(raw,sec,name,url),hashlib.sha256(raw).hexdigest()
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        products=list(ex.map(load,sections.items()))
+    tables={n:t for n,t,_ in products}
+    if (len(tables),sum(t['access']=='TAP' for t in tables.values()),sum(t['access']=='DataLink' for t in tables.values()))!=RELEASE_COUNTS:
+        raise ValueError('Release document structure has changed; review the product counts.')
+    tap_url=TAP+'?'+urlencode(dict(REQUEST='doQuery',LANG='ADQL',FORMAT='csv',MAXREC='20000',QUERY=QUERY))
+    tap=cached(a.cache/'tap_columns.csv',tap_url)
+    rows=sorted(csv.DictReader(io.StringIO(tap.decode())),key=lambda r:(r['table_name'],r['column_name']))
+    for r in rows:
+        table=tables[r['table_name'].split('.',1)[1]]
+        table.setdefault('tap_columns',{})[r['column_name']]={k:r[k] or None for k in ('datatype','unit','arraysize','ucd','description')}
+    for name, table in tables.items():
+        if not table['columns']:
+            parent = name[:-5]
+            assert parent in table['description'] and 'same structure' in table['description']
+            table['columns_defined_by'] = parent
+            table['columns'] = tables[parent]['columns']
+    assert {n for n,t in tables.items() if t['access']=='TAP'}=={r['table_name'].split('.',1)[1] for r in rows}
+    for name, table in tables.items():
+        if table['access'] == 'TAP':
+            described = {column['name'] for column in table['columns']}
+            served = set(table['tap_columns'])
+            if described != served:
+                raise ValueError(f"{name}: fields disagree: {sorted(described ^ served)}")
+    source=dict(edition='Gaia Data Release 4 Documentation release 1.0, 2026-11-30, Chapter 25',url=BASE+'Gaia_archive/chap_datamodel/',pdf=urljoin(BASE,'pdf/GaiaDR4_documentation_1.0.pdf'),tap_metadata=tap_url,sha256_by_section={t['section']:h for n,t,h in products},tap_columns_canonical_sha256=hashlib.sha256(json.dumps(rows,sort_keys=True,ensure_ascii=False).encode()).hexdigest())
+    a.output.write_text(json.dumps(dict(source=source,tables=tables),ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
 
-
-if __name__ == "__main__":
-    main()
+if __name__=='__main__':main()
