@@ -61,3 +61,9 @@ All `#1`–`#27` citations in this skill refer to these papers (DOI base `https:
 | 25 | Resolved binaries & mass–luminosity calibration | `202663542` | `2612.03650` |
 | 26 | Emission-line stars | `202663558` | A&A PDF |
 | 27 | Crowded-field image analysis | `202663576` | `2612.03488` |
+
+## 4. Submitted Performance Verification Supplements (Awaiting A&A DOI)
+
+| ID | Topic | Status / Manuscript Date | Mirror / Source |
+|---|---|---|---|
+| `DPACP-292` | Exoplanet Candidate Catalogue (Sozzetti et al.) | Submitted to A&A (2026-11-30) | [IPAC Exoplanet Archive PDF](https://exoplanetarchive.ipac.caltech.edu/docs/DR4-DPACP-292-The_Exoplanet_Candidate_Catalogue.pdf) |

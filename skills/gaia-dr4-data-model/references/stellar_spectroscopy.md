@@ -7,7 +7,7 @@ Source: Gaia DR4 Documentation release 1.0 (§6 RVS, §11 NSS, §16 Apsis, §25.
 1. Given a DR4 `source_id`, join `gaia_source` to `nss_two_body_orbit` (and `nss_two_body_orbit_supp` for rerun solutions). A single source can return separate astrometric, spectroscopic, or photometric orbits. Preserve `solution_type` per row and inspect `subtype`, `bit_index`, and `correlations` to see which parameters were fitted (`Orbital` = astrometric binary, `AstroSpectroSB1` = combined astrometric + SB1, `SB1` = single-lined spectroscopic). Compare `period` (days), `eccentricity`, `inclination` (deg), and applicable velocity or angular-scale fields. For astrometric orbits, `semi_major_axis` is the angular semi-major axis of the photocentre or moving component (mas) (§25.10.12–13).
 2. Query `nss_masses` (and `nss_masses_supp`) by `source_id` and inspect `combination_method`, `m1_ref`, and `flag` to verify the method and inputs. `m2`, `m2_lower`, and `m2_upper` are in solar masses. `SB1_M1` provides only a lower secondary-mass limit (16th percentile) assuming $\sin i = 1$. `ORBITAL_M1` reports only bounds when the two tested flux-ratio limits differ. Preserve assumptions and flags alongside mass constraints (§25.10.4–5).
 3. To vet an orbit, fetch `epoch_astrometry` (`EPOCH_ASTROMETRY`) and applicable RVS epoch velocities or photometry. Fetch `nss_epoch_flags` (`EPOCH_FLAGS_NSS`) to see which observations entered the NSS fit (note: `*_supp` tables and `DiverseAcceleration`/`DiverseJerk` lack `nss_epoch_flags`), aligning on `(source_id, transit_id)` while preserving `solution_type` and (for resolved binaries) `source_id_secondary`. Inspect `al_used`, `rv_used`, `g_used`, `bp_used`, and `rp_used` per model (§25.3.1; §25.10.3; §25.12.1).
-4. For nonlinear motion or RV trends without a full orbit, inspect `nss_acceleration_astro` (`*_supp`) or `nss_non_linear_spectro`. For multiple systems, check `nss_multiple_orbits` (`*_supp`). For LIA spectroscopic solutions derived from preliminary astrometric orbits, query `rvs_two_body_orbit` and enforce final NSS consistency (§25.10.1, §25.10.6, §25.10.9, §25.18.6; see [release_errata.md](release_errata.md)).
+4. For nonlinear motion or RV trends without a full orbit, inspect `nss_acceleration_astro` (`*_supp`) or `nss_non_linear_spectro`. For multiple systems, check `nss_multiple_orbits` (`*_supp`). For LIA spectroscopic solutions derived from preliminary astrometric orbits, query `rvs_two_body_orbit` and enforce final NSS consistency (§25.10.1, §25.10.6, §25.10.9, §25.18.6; use `--errata rvs_two_body_orbit`).
 
 ## XP, RVS, and Astrophysical Parameter Access
 
@@ -27,6 +27,8 @@ Source: Gaia DR4 Documentation release 1.0 (§6 RVS, §11 NSS, §16 Apsis, §25.
 
 ## Additional Non-Single-Star Tables
 
+For the four Exoplanet PV tables (`gaia_exoplanet_candidates`, `rv_constrained_single_systems`, `rv_constrained_multiple_systems`, `rv_combined_orbital_solutions`), see [special_catalogues.md](special_catalogues.md). **Cross-table homonym & unit warning**: `nss_masses(_supp).m2_lower` and `m2_upper` are in **`Solar Mass`** (16th/84th percentiles; $30\,M_J \approx 0.02865\,M_\odot$), whereas `rv_constrained_*.m2_lower` (and `m3_lower`) are in **`Jupiter Mass`** assuming zero flux ratio, and `rv_combined_orbital_solutions` has no `m2_lower` column. `nss_masses(_supp)` also lacks `solution_type`—trace back via `combination_method`, `m1_ref`, and `flag` (`A` = alternative solution). For `rad` vs. `deg` angles and `t_periastron*` epoch zero-point conflicts across NSS vs. RV PV tables, use `--errata` on the selected RV table.
+
 | TAP Table | Grain and Purpose | Release 1.0 |
 | --- | --- | --- |
 | `nss_acceleration_astro`, `*_supp` | Astrometric acceleration models per source; interpret parameters by `solution_type`. | §§25.10.1–25.10.2 |
@@ -38,6 +40,8 @@ Source: Gaia DR4 Documentation release 1.0 (§6 RVS, §11 NSS, §16 Apsis, §25.
 | `optical_pair` | Chance line-of-sight alignments; look up each component in `gaia_source`. | §25.10.15 |
 
 ## Additional Apsis Tables
+
+Interpret C/D codes separately for `ap_class.flags_oa` and `ap_class.flags_uca` using their module definitions.
 
 All tables below are TAP; join at each table's native grain (source, neuron, voxel, or HEALPix cell).
 
@@ -52,5 +56,3 @@ All tables below are TAP; join at each table's native grain (source, neuron, vox
 | `uca_neuron_information`, `uca_neuron_xp_spectra` | UCA pre-trained SOM neurons and prototype XP spectra aligned on `(som_id, neuron_id)`. | §§25.4.20–25.4.21 |
 
 For XP atmospheric-parameter coverage, `all_source_flags.in_ap_xp` is the documented indicator for `ap_xp` (§25.2.2). For mean RVS atmospheric parameters, check for a source row and a usable value in `ap_rvs` (§25.4.6). Verify `arg_periastron2` / `arg_periastron2_error` units in `nss_multiple_orbits` with `query_schema.py` before use (§25.10.6).
-
-**Release 1.0 errata**: Check [release_errata.md](release_errata.md) before using `ap_rvs.flags_gspspec` / `ap_rvs_epoch.flags_gspspec` (59 / 60 chars in live TAP; decode merged vs epoch separately), `ap_class.{flags_oa,flags_uca}` (module-specific C/D semantics), `ap_rvs_epoch.observation_time` / `ap_xp_epoch.observation_time` (OBMT ns), `ap_xp_epoch.ew_espucd_halpha*` (zeroed; 355,690-row supplement), `ap_hot` wrong adoption (71,213 sources), `ap_emission` 77,437-row ESP-ELS supplement, `ap_chem.*_calib` / `ap_rvs.*_calib` orphan values, `ap_xp.flags_espels_halpha` (`'0'`), `nss_two_body_orbit.flags` / `nss_multiple_orbits.flags` bit 40 (`INFINITE_VARIANCE_REPLACEMENT` → `1e10` errors), `nss_*_supp` rerun tables (now indexed in `schema_index.json`), LIA–NSS exclusions, `non_single_star` bit omissions, or `EclipsingSpectroSBx` 560/686 lists.

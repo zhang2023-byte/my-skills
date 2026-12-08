@@ -12,13 +12,6 @@ INDEX = SKILL_DIR / "references" / "schema_index.json"
 ERRATA = SKILL_DIR / "references" / "release_errata.md"
 
 
-def load_errata_lines():
-    try:
-        return ERRATA.read_text(encoding="utf-8").splitlines(), False
-    except OSError:
-        return [], True
-
-
 def has_token(line, token):
     return re.search(rf"(?<![A-Za-z0-9_]){re.escape(token)}(?![A-Za-z0-9_])", line) is not None
 
@@ -33,49 +26,49 @@ def has_column_ref(line, table_name, col_name):
     for match in re.finditer(rf"(?<![A-Za-z0-9_]){re.escape(table_name)}\.\*([A-Za-z0-9_]+)", line):
         if col_name.endswith(match.group(1)):
             return True
+    for match in re.finditer(rf"(?<![A-Za-z0-9_]){re.escape(table_name)}\.([A-Za-z0-9_]+)\*", line):
+        if col_name.startswith(match.group(1)):
+            return True
     return False
 
 
-def summarize_errata_line(line):
-    stripped = line.strip()
-    if stripped.startswith("|"):
-        cells = [c.strip() for c in stripped.strip("|").split("|")]
-        if len(cells) >= 3:
-            summary = f"{cells[0]}: {cells[2]}"
-            return summary if len(summary) <= 120 else f"{summary[:117]}..."
-        return stripped if len(stripped) <= 120 else f"{stripped[:117]}..."
-    text = stripped.lstrip("- ").strip()
-    if re.search(r"`#[A-Za-z][A-Za-z0-9_]+`", text):
-        head = text.split(":", 1)[0].replace("**", "").strip()
-        return head if len(head) <= 100 else f"{head[:97]}..."
-    return text if len(text) <= 120 else f"{text[:117]}..."
+def print_errata(table_name, col_name=None, parent=None):
+    try:
+        lines = ERRATA.read_text(encoding="utf-8").splitlines()
+    except OSError as error:
+        print(f"Errata unavailable: {error}")
+        return
 
-
-def find_errata_hints(table_name, col_name=None, parent_table=None):
-    lines, missing = load_errata_lines()
-    if missing:
-        return [], True
-    direct_col = []
-    parent_col = []
-    table_hits = []
+    # Each notice is a Markdown bullet or data row. Keep the entire entry,
+    # including equations containing pipes and the source in the last cell.
+    matches = []
+    section = ""
     for line in lines:
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#") or stripped.startswith("|---"):
+        entry = line.strip()
+        if line.startswith("## "):
+            section = line[3:]
+        if not entry.startswith(("- ", "| `")):
             continue
-        if col_name and has_column_ref(stripped, table_name, col_name):
-            direct_col.append(summarize_errata_line(stripped))
-        elif col_name and parent_table and parent_table != table_name and has_column_ref(stripped, parent_table, col_name):
-            parent_col.append(f"{summarize_errata_line(stripped)} [via parent `{parent_table}`]")
-        elif has_token(stripped, table_name):
-            table_hits.append(summarize_errata_line(stripped))
-    if col_name:
-        exact = direct_col + parent_col
-        if exact:
-            return exact[:3], False
-        if table_hits:
-            return [f"Table-level notices reference `{table_name}` ({len(table_hits)} match(es))."], False
-        return [], False
-    return table_hits[:3], False
+        direct = has_token(entry, table_name)
+        field_hit = col_name and has_column_ref(entry, table_name, col_name)
+        inherited = col_name and parent and has_column_ref(entry, parent, col_name)
+        if direct or inherited:
+            if inherited and not field_hit:
+                entry = f"[via parent `{parent}`] {entry}"
+            matches.append((section, entry, field_hit or inherited))
+
+    if not matches:
+        print(f"No explicit reference to {table_name} in release_errata.md.")
+        return
+    selected = [match for match in matches if match[2]] or matches
+    last_section = None
+    for section, entry, _ in selected:
+        if section != last_section:
+            print(f"Errata (release_errata.md §{section}):")
+            last_section = section
+        print(entry)
+    if len(selected) < len(matches):
+        print(f"Additional table context: --errata {table_name}")
 
 
 def list_tables(tables):
@@ -113,13 +106,7 @@ def show_column(table_name, table, field, tables=None):
         print(f"\nDescription (GDR4 release 1.0)\n{field['description']}")
     else:
         print("Published documentation supplies the heading only.")
-    hints, missing_errata = find_errata_hints(table_name, field["name"], parent_table=parent)
-    if missing_errata:
-        print("\nNote: references/release_errata.md not found; errata hints skipped.")
-    elif hints:
-        print("\nErrata hint (check references/release_errata.md):")
-        for hint in hints:
-            print(f"  - {hint}")
+    print_errata(table_name, field["name"], parent)
 
 
 def show_table(name, table):
@@ -129,11 +116,7 @@ def show_table(name, table):
     if table.get("columns_defined_by"):
         print(f"Columns defined by: {table['columns_defined_by']}")
     print(table["summary"])
-    hints, missing_errata = find_errata_hints(name)
-    if missing_errata:
-        print("Note: references/release_errata.md not found; errata hints skipped.")
-    elif hints:
-        print(f"Errata hint: {len(hints)}+ notice(s) reference `{name}` — check references/release_errata.md")
+    print_errata(name)
     print(f"\n{len(table['columns'])} columns")
     for field in table["columns"]:
         unit = field["unit"] if field["unit"] is not None else "—"
@@ -172,17 +155,16 @@ def search(tables, term, limit):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    mode = parser.add_mutually_exclusive_group()
+    mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--list-tables", action="store_true")
     mode.add_argument("--table", metavar="TABLE", help="Print the exact published table or DataLink product")
+    mode.add_argument("--errata", metavar="TABLE", help="Print only release notes naming this table or product")
     mode.add_argument("--search", metavar="TEXT", help="Search names, labels, and descriptions")
     parser.add_argument("--column", metavar="COLUMN", help="Show an exact column in --table")
     parser.add_argument("--limit", type=int, default=30, help="Maximum --search matches (default 30)")
     args = parser.parse_args()
     if args.column is not None and args.table is None:
         parser.error("--column requires --table")
-    if not args.list_tables and args.table is None and args.search is None:
-        parser.error("provide --list-tables, --table, or --search")
     if args.limit < 1:
         parser.error("--limit must be positive")
     if args.search is not None and not args.search.strip():
@@ -198,9 +180,13 @@ def main():
         if not search(tables, args.search.strip(), args.limit):
             parser.exit(1, f"No match in the DR4 release 1.0 index for {args.search!r}.\n")
         return
-    name = args.table.strip().casefold()
+    requested = args.table if args.table is not None else args.errata
+    name = requested.strip().casefold()
     if name not in tables:
-        parser.exit(1, f"Unknown DR4 release 1.0 table {args.table!r}. Use --list-tables or --search.\n")
+        parser.exit(1, f"Unknown DR4 release 1.0 table {requested!r}. Use --list-tables or --search.\n")
+    if args.errata is not None:
+        print_errata(name)
+        return
     table = tables[name]
     if args.column is None:
         show_table(name, table)

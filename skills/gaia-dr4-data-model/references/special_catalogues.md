@@ -33,9 +33,20 @@ The dedicated pipeline processes Sky Mapper images in nine selected regions. Sta
 | `qso_candidates` | TAP. Per Gaia `source_id`, with classifications and characterization from several modules and reference-frame inputs. | §25.9.10 |
 | `qso_morphology_input_list` | TAP. Morphological-analysis inputs by `source_id`, assigned to a specific input `catalogue_id` under a precedence order. Inclusion does not guarantee morphology parameters in the candidate table. | §25.9.11 |
 
-**Release 1.0 errata**: `qso_candidates.host_galaxy_flag` now uses enum **`0–4`** (`4` = no AF/SM extension signature, unanalyzed; `2` and `3` remain distinct non-detection outcomes). Check [release_errata.md](release_errata.md) for `qso_morphology_input_list.catalogue_id = 2` (Assef R90, not ICRF2), `galaxy_candidates.intensity_sersic` pixel normalization (`14.733 mas`), `crowded_field_source.has_epoch_photometry` (all `false`), `sso_observation.phase_angle` (**radians** despite `deg` heading/TAP), `sso_source` (433) Eros duplicate (`n_observations = 329`), `sso_source.n_observations_fit = -1` sentinel, `gbms.dr3_source_id` negative sentinel, and `lmc_smc_members` velocity/abundance defects.
-
 **Use case — evaluate a candidate lens.** Start from the TAP multiplet and component tables by `lens_source_id`. Compare the assigned observations with the discarded observations, keeping the outlier records at system level. Join redshifts through `matched_source_id`. For continuous component spectra, pass the component `source_id` to the lens-specific DataLink product.
+
+## Exoplanet Performance Verification Catalogues
+
+Four TAP tables accompany the submitted Gaia DR4 Exoplanet Candidate Catalogue PV paper (`DR4-DPACP-292`). Filter candidates and models explicitly before joining on `source_id` to avoid multiplying distinct candidates, orbital models, or components of the same host.
+
+| Product | Grain and join / schema guardrails | Release 1.0 |
+| --- | --- | --- |
+| `gaia_exoplanet_candidates` | Source × candidate (`source_id`, `gaia_candidate_id`; 7 columns). Separates channels by `Gaia-ASOI-*` (astrometry), `Gaia-RVOI-*` (RVS), and `Gaia-TROI-*` (transits). `origin` (e.g., `ExoProba`, `LowmassProba`, `M2Upper`, `PDark`, `KnownOrbit`) and `solution_type` can be **semicolon-separated** multi-value strings. Retains multi-origin, historical DR3, and known-host entries plus identified false positives noted in `comments` (e.g., `SB2`, `EB`, `DIB`)—not every row is a confirmed planet. | §25.11.5 |
+| `rv_constrained_single_systems` | Source × model (`source_id`, `solution_type`). Can publish both the best model and a simpler baseline per source—preserve `solution_type` and `fit_bic`. Fitted angles (`inclination`, `argument_periastron`, `longitude_node`) are in **`rad`** (vs. `deg` in `nss_two_body_orbit`); `m2_lower` is in **`Jupiter Mass`** (zero flux ratio), unlike `nss_masses.m2_lower` (`Solar Mass`, 16th percentile). | §25.11.19 |
+| `rv_constrained_multiple_systems` | Source × model (`source_id`, `solution_type`). Retains the double-Keplerian model plus any distinct best model. Fitted Gaia orbit columns carry `1`/`2` suffixes (`rad` angles), whereas up to 4 literature RV parameter sets exist; check `m_plan_rv_prov*` for mass vs. $m\sin i$. `m2_lower`/`m3_lower` are in **`Jupiter Mass`** (note `m3_lower` label conflict in the `--table` output). | §25.11.18 |
+| `rv_combined_orbital_solutions` | Source × solution (`source_id`, `solution_type`). Joint Gaia epoch astrometry + public RV fits (`1`/`2` suffixes, **`rad`** angles, no `m2_lower` column). | §25.11.17 |
+
+**Use case — inspect an exoplanet candidate.** Start in `gaia_exoplanet_candidates`, filter on `gaia_candidate_id` prefix, `origin`, `gaia_confirmed_id`, and `comments` (excluding flagged FPs), then route by channel to `nss_two_body_orbit(_supp)` / `nss_multiple_orbits(_supp)` / `nss_masses(_supp)` (see [stellar_spectroscopy.md](stellar_spectroscopy.md)) or `vari_planetary_transit`. Use `--errata` on the selected RV table before comparing `t_periastron*` (relative to `gaia_source.ref_epoch` despite `Julian Date (day)` header) against `t0_rv*` or `nss_two_body_orbit`.
 
 ## Simulations
 
@@ -51,7 +62,7 @@ These TAP catalogues use simulation identifiers. Use the simulated `source_id` t
 
 ## Solar System
 
-SSO `source_id` values are negative by convention. Look up an object by its Minor Planet Center designation or number in `sso_source`, then use `source_id` for joins or product selection (§25.16.3).
+In `sso_source`, `n_observations_fit = -1` denotes no fitted orbit. SSO `source_id` values are negative by convention. Look up an object by its Minor Planet Center designation or number in `sso_source`, then use `source_id` for joins or product selection (§25.16.3).
 
 | Product | Access and grain or join | Release 1.0 |
 | --- | --- | --- |

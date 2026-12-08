@@ -11,6 +11,7 @@ All schema metadata in this skill is frozen at **ESA/DPAC Gaia Data Release 4 Do
 - **Official Known Issues & Errata Attachments**: https://www.cosmos.esa.int/web/gaia/dr4-known-issues
 - **Auxiliary Data & Calibration Tables**: https://www.cosmos.esa.int/web/gaia/dr4-auxiliary-data
 - **Official Software Tools**: https://www.cosmos.esa.int/web/gaia/dr4-software-tools
+- **Exoplanet PV Companion Paper (Submitted)**: `DR4-DPACP-292` (*Gaia Data Release 4: The Exoplanet Candidate Catalogue*, Sozzetti et al., 2026-11-30; mirror: https://exoplanetarchive.ipac.caltech.edu/docs/DR4-DPACP-292-The_Exoplanet_Candidate_Catalogue.pdf) — informs §25.11.5 and §§25.11.17–19 schema errata.
 
 ## License & Citation
 

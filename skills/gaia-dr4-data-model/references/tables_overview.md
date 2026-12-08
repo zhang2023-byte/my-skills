@@ -136,7 +136,7 @@ DR4 release 1.0 ships **only `dr3_neighbourhood`** (the 24 external-catalogue cr
 | `astrometric_satellite_detections` | TAP | §25.11.2 | SSO × candidate | `source_id`, `number_mp` | Astrometric binary asteroid satellite detections |
 | `astrometric_satellite_phys_model` | TAP | §25.11.3 | SSO × model | `source_id`, `number_mp` | Physical models for astrometric asteroid satellites |
 | `bh_two_body_orbit` | TAP | §25.11.4 | Source × orbit | `source_id` | Dormant black-hole and compact-companion binary orbits |
-| `gaia_exoplanet_candidates` | TAP | §25.11.5 | Source × candidate | `source_id` | Vetted Gaia DR4 exoplanet candidates |
+| `gaia_exoplanet_candidates` | TAP | §25.11.5 | Source × candidate | `source_id`, `gaia_candidate_id` | Multi-channel Gaia DR4 exoplanet candidates (retains historical/multi-origin entries and flagged FPs in `comments`) |
 | `gbms` | TAP | §25.11.6 | Source | `source_id` | Gaia Bottom of the Main Sequence catalogue |
 | `gbms_multiples` | TAP | §25.11.7 | Pair / system | `source_id1`, `source_id2`, `group_id` | Multiplicity links for GBMS stars |
 | `gbms_selection_function` | TAP | §25.11.8 | Selection bin | bin keys | Selection function for the GBMS sample |
@@ -148,9 +148,9 @@ DR4 release 1.0 ships **only `dr3_neighbourhood`** (the 24 external-catalogue cr
 | `nss_orbital_alternative_validation_criteria_k2_a0` | TAP | §25.11.14 | Source × solution | `solution_origin`, `source_id`, `solution_type` | Alternative validation criteria (k2, a0) for NSS orbits |
 | `onboard_sso_af_detection` | TAP | §25.11.15 | SSO detection | `transit_id` | Onboard SSO AF detections (preliminary attitude) |
 | `resolved_pair_orbit` | TAP | §25.11.16 | Resolved pair | `source_id`, `source_id_secondary` | Resolved-pair orbital solutions (pre-corrected parallax) |
-| `rv_combined_orbital_solutions` | TAP | §25.11.17 | Source × orbit | `source_id` | Combined Gaia astrometry + external RV orbital solutions |
-| `rv_constrained_multiple_systems` | TAP | §25.11.18 | Source × system | `source_id` | External-RV-constrained multi-planet/multiple systems |
-| `rv_constrained_single_systems` | TAP | §25.11.19 | Source × orbit | `source_id` | External-RV-constrained single-companion systems |
+| `rv_combined_orbital_solutions` | TAP | §25.11.17 | Source × solution | `source_id`, `solution_type` | Combined Gaia epoch astrometry + external RV orbital solutions (`rad` angles, relative `t_periastron*`) |
+| `rv_constrained_multiple_systems` | TAP | §25.11.18 | Source × model | `source_id`, `solution_type` | External-RV-constrained multi-planet models (retains double-Keplerian plus distinct best model; `rad` angles) |
+| `rv_constrained_single_systems` | TAP | §25.11.19 | Source × model | `source_id`, `solution_type` | External-RV-constrained single-companion models (may include best model + simpler baseline; `rad` angles) |
 
 ## 12. Photometry (§25.12)
 

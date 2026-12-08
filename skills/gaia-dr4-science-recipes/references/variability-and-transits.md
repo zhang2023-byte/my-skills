@@ -16,7 +16,10 @@ Covers general variability detection GVD (`#20`, 202663243), Cepheids (`#7`, 202
 
 ## 3. Transiting Exoplanets (`#8`)
 
+For cross-channel catalogue membership and mass selection, see [Exoplanets](exoplanets.md).
+
 - **Catalogue scope & counts** (`#8` §§2.2–2.4, Fig. 1): New-candidate blind search covers $G < 15$, $P = 0.5\text{–}100\text{ d}$. `vari_planetary_transit` has 1,007 rows (including 448 new-group sources; extra vetting removes 86, leaving 362 new candidates; 232 known reference hosts are absent from the official table).
+- **Two distinct selection functions** (`#8`, `DPACP-292`): New candidates pass a supervised classifier followed by 3-band normalized `SparseBLS`, requiring $\mathrm{SNR}_T \ge 7$, $\ge 3$ independent cleaned $G$-band transit events each with median flux deficit $> 5\sigma_G$, $\ge 10$ out-of-transit points, and $\ge 1$ out-of-transit point between consecutive counted events. Known planets are instead searched only within $\pm 3\sigma$ of literature $(P, T_c, w)$ with $\mathrm{SNR}_T > 6$ plus visual vetting. Never merge recovery rates across the two groups into a blind-search completeness estimate.
 - **Measurements ≠ independent transits** (`#8` §§2.2, 2.4): `vari_planetary_transit.num_in_transit` sums all $G$, $BP$, and $RP$ points inside the transit box—one physical event contributes multiple points. Count distinct $n_i = \mathrm{round}[(t_i - t_0)/P]$ with $|t_i - t_0 - n_i P| < \tau/2$ in the $G$ band to get independent transit events.
 - **Aliases & ephemeris propagation** (`#8` §§2.4, 3.3, 5.2): Sparse sampling (~70 FoV transits over 66 months) causes period aliases (blind search recovers ~18% of known periods within 0.1%, ~21% allowing $P/2$ or $2P$). Always test $P$, $P/2$, $2P$, check odd/even depths, secondary eclipses, and neighbours. Because `vari_planetary_transit` lacks formal errors on $P$ and $t_0$, refit with epoch/external photometry before scheduling follow-up and propagate $\sigma^2(t_N) = \sigma^2(t_0) + N^2\sigma^2(P) + 2N\,\mathrm{Cov}(t_0, P)$.
 
