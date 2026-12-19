@@ -4,7 +4,7 @@ Covers Magellanic Clouds, M31 & M33 (`#13`, 202662982) and open & globular star 
 
 ## 1. Magellanic Clouds, M31 & M33 (`#13`)
 
-- **PV tables** (`#13` §7, App. A; §§25.11.9–10): `lmc_smc_members` and `m31_m33_members`. LMC/SMC selection starts within $15^\circ$/$10^\circ$ of centre at $G < 20.5$ with membership score $S > 0.01$ (retaining 14,013,185 LMC and 2,356,728 SMC sources to preserve proper-motion wings). Reported classifier accuracy applies to simulated test sets.
+- **PV tables** (`#13` §7, App. A; §§25.11.9–10): `lmc_smc_members` and `m31_m33_members`. LMC/SMC selection starts within $15^\circ$/$10^\circ$ of centre at $G < 20.5$ with membership score $S > 0.01$ (retaining 14,013,185 LMC and 2,356,728 SMC sources to preserve proper-motion wings). Reported classifier accuracy applies to simulated test sets. For LMC parallax maps and angular covariance testing (`E21`, distinct 5° PM-selected sample), see [astrometry.md](astrometry.md) §7.
 - **Internal kinematics & coordinate projections** (`#13` §4.1 Eq. 1, Table 1, App. C):
   - Flat-disc mean rotation curve for LMC, M31, M33: $v_\phi(R) = v_0[1 + (r_0/R)^{\alpha_{\rm RC}}]^{-1/\alpha_{\rm RC}}$ ($R, r_0$ in kpc; $v_0, v_\phi$ in km/s). LMC disc shows a warp; SMC shows near-radial expansion.
   - LMC kinematics combine proper motions and RVs at fixed $D = 49.5\text{ kpc}$; M31/M33 use proper motions only. Project positions and proper motions into galaxy-centred frames (`#13` App. C) and include internal rotation/expansion when computing relative velocities or tracing past encounters.

@@ -1,13 +1,13 @@
 # Gaia DR4 Release Errata, Known Issues & Conflicts
 
-Synthesizes all **35 official ESA Gaia DR4 Known Issues** ([cosmos.esa.int/web/gaia/dr4-known-issues](https://www.cosmos.esa.int/web/gaia/dr4-known-issues), verified 2026-12-04), the **27 A&A DR4 special-issue papers** (DOI `10.1051/0004-6361/202661211`–`202663576`), and live `gaiadr4` TAP checks against Documentation release 1.0 (2026-11-30). Use alongside `query_schema.py`.
+Synthesizes all **35 official ESA Gaia DR4 Known Issues** ([cosmos.esa.int/web/gaia/dr4-known-issues](https://www.cosmos.esa.int/web/gaia/dr4-known-issues), notice inventory rechecked 2026-12-19), the original **27 A&A DR4 special-issue papers** (DOI `10.1051/0004-6361/202661211`–`202663576`), and live `gaiadr4` TAP checks against Documentation release 1.0 (2026-11-30). Use alongside `query_schema.py`.
 
 ## 1. Official ESA DR4 Known Issues (All 35 Notices)
 
 ### Consolidation, Astrometry, SEAPipe & Imaging
 - **Duplicate close pairs (`#DuplicateSources`)**: `gaia_source` retains 118,920 pairs within 120 mas (87,970 flagged by `crowded_field_source_environment_match.both_in_gaia_source = true`; ~8,000 have identical positions after astrometry replacement). Preserve both IDs until match/astrometry provenance is resolved.
 - **Missing PM & parallax for NSS binaries (`#MissingPMParallax`)**: When `gaia_source.parallax IS NULL` with an NSS `astrometry_origin`, recover parallax/PM from `nss_acceleration_astro` (`JerkColour`: 2,995,624), `nss_two_body_orbit` (`OrbitalPoorlyConstrained`: 539,790; `AstroSpectroSB2`: 1,108) — keep these as published model counts, not deduplicated source counts. Missing motion also broke epoch propagation in <20 DR3 matches (incl. omi02 Eri B).
-- **Large negative parallaxes for extended sources (`#LargeNegativeParallaxes`)**: Structure-selected QSO/galaxy subsets can retain ≥100 μas negative parallax bias after `tentative_parallax_bias` subtraction; report cuts on `astrometric_gof_al`, `(BP+RP)/G`, `sea_env_flag`, and host detection.
+- **Large negative parallaxes for extended sources (`#LargeNegativeParallaxes`)**: Structure-selected QSO/galaxy subsets can retain ≥100 μas negative parallax bias after `gaia_source.tentative_parallax_bias` subtraction; report cuts on `astrometric_gof_al`, `(BP+RP)/G`, `sea_env_flag`, and host detection.
 - **CRF4–DR3 cross-match errors (`#CRF4crossmatchwithDR3`)**: 10,119 erroneous DR3 IDs in `gaia_crf4.source_id_dr3` (§25.13.2 / live TAP spelling; ESA notice prose writes `source_in_dr3` and the ESA ZIP header writes `sourceIdDr3`; IDs are in the DR3 namespace).
 - **Crowded-field epoch photometry flag (`#FlagHasEpochPhotometryFalse`)**: `crowded_field_source.has_epoch_photometry` is erroneously `false` for **all** sources; request `EPOCH_PHOTOMETRY_CROWDED_FIELD` directly.
 - **Empty residual images (`#EmptyResidualImages`)**: 51 `residual_image` sources have an all-zero `flux_map` (check ESA ID list or array before inferring non-detection).
@@ -40,7 +40,7 @@ Synthesizes all **35 official ESA Gaia DR4 Known Issues** ([cosmos.esa.int/web/g
 - **Scan-angle artefacts (`#VariabilityScanAngleDependencies`)**: Among 252.3M variable sources (≥10 FoV transits, GVD prob > 0.5), 16.2% show excess near scanning-law periods (30% for FAP < 1%); inspect `spurious_signal` diagnostics even for formally significant periods.
 
 ### Apsis & Performance Verification (PV) Catalogues
-- **Wrong `ap_hot` adoption in `gaia_source` (`#IncorrectAPsinGS`)**: 71,213 sources with `ap_origin = 'ap_hot'` and `ap_hot.flags_esphs <> '0'` wrongly adopted ESP-HS; recover `teff/logg/mh/ag/ebpminrp` from `ap_xp.*_gspphot` (replace ESA's `user_dr4rc3` prefix in the notice query with `gaiadr4`).
+- **Wrong `ap_hot` adoption in `gaia_source` (`#IncorrectAPsinGS`)**: 71,213 sources with `gaia_source.ap_origin = 'ap_hot'` and `ap_hot.flags_esphs <> '0'` wrongly adopted ESP-HS; recover `gaia_source.{teff,logg,mh,ag,ebpminrp}` from `ap_xp.*_gspphot` (replace ESA's `user_dr4rc3` prefix in the notice query with `gaiadr4`).
 - **Missing ESP-ELS targets (`#APMissingESPELS`)**: For `ap_emission`, join ESA's 77,437-row supplement on `source_id` (includes 3,035 emission-line candidates and 28 high-confidence carbon stars).
 - **Zeroed UCD Hα epoch EW (`#APValuesHalpha`)**: `ap_xp_epoch.ew_espucd_halpha*` are zeroed in archive; restore from ESA's 355,690-row epoch supplement (timestamps also in OBMT ns).
 - **Orphan calibrated abundances (`#APabundanceNoRaw`)**: `ap_chem.*_calib` / `ap_rvs.*_calib` can stay populated when raw abundances are `NULL`; require raw column `IS NOT NULL`.
@@ -52,7 +52,10 @@ Synthesizes all **35 official ESA Gaia DR4 Known Issues** ([cosmos.esa.int/web/g
 
 | Table / Column | Release 1.0 Doc / TAP | Live Data / Paper / Code Discrepancy | Source |
 |---|---|---|---|
-| `ap_rvs.flags_gspspec`, `ap_rvs_epoch.flags_gspspec` | Merged doc lists 1–58 (`13`=`validVbroad`); epoch doc still lists 1–39 (`13`=`KMgiantPar`) | Live TAP samples return **59** chars (merged) and **60** chars (epoch; trailing char `0,1,3,4`). Preserve raw strings; do not assume trailing char meanings. | §25.4.6–7, `#22`, live TAP |
+| `gaia_source.tentative_parallax_bias` | §25.1.1 defines subtraction in mas. | When `astrometry_origin = 'gaia_source_environment'`, the bias may be NULL even with a finite parallax (e.g. `source_id = 2206783578561749888`). Never coalesce to zero. See the science skill's astrometry §2 for the SEAPipe recommendation. | TAP 2026-12-19, [Catalogue validation](https://arxiv.org/abs/2612.02792) §6.1 Fig. 24 |
+| `gaia_source.mh`, `gaia_source.ap_origin` | §25.1.1 prose describes iron/H, TAP UCD is `phys.abund.Z`. Both `ap_xp.mh_gspphot` and `ap_xp.feh_gspphot` have UCD `phys.abund.Fe` despite distinct definitions. | TAP examples match XP [M/H], raw RVS [M/H] and ESP-HS synthetic scaling respectively. Select the explicit module field for [Fe/H]. | §§25.4.5–6, 25.4.8, [tested query](stellar_spectroscopy.md#metallicity-provenance) |
+| `ap_rvs.flags_gspspec_ann` | Paper MQ shorthand $\ne 9$ vs TAP `char(*)` with 12 positions in the release definition. | Decode the ANN chain separately. A numeric comparison fails and comparing to the single string `'9'` admits multi-character flags containing 9. | §25.4.6, `#22` App. E, live TAP |
+| `ap_rvs.flags_gspspec`, `ap_rvs_epoch.flags_gspspec` | Merged doc lists 1–58 (`13`=`validVbroad`); epoch doc still lists 1–39 (`13`=`KMgiantPar`) | Live TAP samples return **59** chars (merged) and **60** chars (epoch; trailing char `0,1,3,4`). Preserve raw strings. [CU8 decoder](https://github.com/gaia-dpac-cu8/gaia-dr4-notebooks/blob/2919f7c423/notebooks/CU8-Notebooks-GSPSpec.ipynb) names merged positions 13/15/16 `validVsini/Kflag/calibFlag` vs §25.4.6 `validVbroad/Mflag/loggCalibFlag`. Follow §25 for meanings. Output names correctly order upper-limit then uncertainty despite reversed comments. The decoder treats extra positions as unused and does not decode epoch flags. | §25.4.6–7, `#22`, live TAP |
 | `ap_xp.flags_espels_halpha` | §25.4.8 | Identically `'0'` in DR4; unusable for filtering. | `#26` §3.1 |
 | `vari_flaring_star.reference_model` | §25.19.8 (`0`=segmented mean, `1`=sinusoidal) | **Opposite** in `#18` §3.6 and authors' GitHub plotting code (`0`=sinusoidal, `1`=segmented mean; RC3 example). Verify on epoch light curves. | §25.19.8, `#18`, author repo |
 | `vari_agn.pair_slope_trend` | §25.19.1 (`increasing − decreasing` mag slopes) | **Opposite sign** in `#23` App. B.10. Live DataLink test returned HTTP 500; preserve provenance and test on monotonic epoch curve. | §25.19.1, `#23` |
@@ -98,5 +101,5 @@ Synthesizes all **35 official ESA Gaia DR4 Known Issues** ([cosmos.esa.int/web/g
 | `vari_cepheid.{p_f,uniformity_index_rvs,orbital_period,orbital_eccentricity,type2_best_classification}` (`W_WVIR`) | `vari_cepheid.{pf,uniformity_index_rv,source_orbital_period,orbit_eccentricity,type2_best_sub_classification}` (`W_VIR`) | `#7` |
 | `spurious_signals`, `vari_flaring_stars`, `flare_g_amplitude`, `segments_color_mag_*` | `spurious_signal`, `vari_flaring_star.flares_g_amplitude`, `segments_colour_mag_*` | `#15, #18` |
 | `spurious_signal.phot_g_nobs_common_xp`, `vari_gvd_classifier_feature.spearman_ipd_g` | `spurious_signal.phot_g_n_obs_common_xp`, `vari_gvd_classifier_feature.spearman_g_ipd` | `#19, #20` |
-| `multiple_orbits_supp`, `nss_resolved_pairs`, `resolved_pair[_supp]` | `nss_multiple_orbits_supp`, `nss_resolved_pair`, `nss_resolved_pair_supp` | `DPACP-292` (submitted) |
-| `flux_ratio_upper`, `Gaia_source` | `nss_masses.fluxratio_upper`, `gaia_source` | `DPACP-292` (submitted) |
+| `multiple_orbits_supp`, `nss_resolved_pairs`, `resolved_pair[_supp]` | `nss_multiple_orbits_supp`, `nss_resolved_pair`, `nss_resolved_pair_supp` | `DPACP-292` (IPAC manuscript) |
+| `flux_ratio_upper`, `Gaia_source` | `nss_masses.fluxratio_upper`, `gaia_source` | `DPACP-292` (IPAC manuscript) |

@@ -25,3 +25,8 @@ Covers official Gaia DR4 Documentation release 1.0 (§5 Photometry & XP, §18.4 
   - Archived JKC $B$ erroneously restricted to $\mathrm{BP}-\mathrm{RP} \in [0.5, 2.8]$ instead of $[-0.5, 2.8]$—use the external complete JKC catalogue for blue standards.
   - Archive GSPC includes only JKC, SDSS, and HST ACS/WFC; Pan-STARRS1 `grizy` and DES `grizY` are distributed separately with the GSPC paper.
   - Standards used preliminary variability/multiplicity flags; recheck final DR4 variability and NSS tables before using as high-precision photometric standards.
+
+## 4. Choosing an XP representation
+
+- **Fitting** (E2 §7.3, E70 §5, E66 §3.3 and App. D). Forward-model the SED through the instrument into coefficient space with its covariance. A densely sampled inverse spectrum has insufficient independent modes for ordinary pixel χ². Each epoch has its own pseudo-wavelength sampling and flux scale.
+- **Reconstruction** (E2 §7.3, E69 §§2.2, 4 and App. D). Use optimal regularisation for science and hard singular-value truncation to reproduce DPAC/Apsis. For narrow features prefer VA inverse bases. For custom synthetic photometry the authors recommend both `bp_n_transits >= 30` and `rp_n_transits >= 30`. Use mean XP of constant point sources. Extended morphology or variability above photometric noise can invalidate the calibration. Do not synthesize standard XPSP from individual epochs.

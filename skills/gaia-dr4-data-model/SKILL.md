@@ -21,11 +21,11 @@ Run [query_schema.py](scripts/query_schema.py) with Python 3 from this skill dir
 | When selecting products or join keys | Reference |
 |---|---|
 | Consolidation, identifier namespaces, DR3/external counterparts, astrometry, bright stars, SEAPipe, CRF4 or telemetry | [Astrometric catalogues](references/astrometry_catalogues.md) |
-| Apsis, ISM, primary and supplementary NSS solutions, XP or RVS spectra | [Stellar spectroscopy](references/stellar_spectroscopy.md) |
+| Apsis (including metallicity provenance ADQL), ISM, primary and supplementary NSS solutions, XP or RVS spectra | [Stellar spectroscopy](references/stellar_spectroscopy.md) |
 | Photometry, GSPC, variability, light curves or alerts | [Epoch and variability](references/epoch_variability.md) |
 | Crowded fields, galaxies, lenses, performance verification, simulations or Solar System | [Special catalogues](references/special_catalogues.md) |
 | Retrieval types, Gaia/standard formats, VOParquet or SFTP | [DataLink and bulk access](references/datalink.md) |
-| Sources, license, citations or updates beyond the 2026-12-04 Known Issues snapshot | [ESA resources](references/resources.md) |
+| Sources, license, citations or updates beyond the 2026-12-19 Known Issues snapshot | [ESA resources](references/resources.md) |
 
 ## Answer checks
 

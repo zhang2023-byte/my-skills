@@ -25,6 +25,31 @@ Source: Gaia DR4 Documentation release 1.0 (§6 RVS, §11 NSS, §16 Apsis, §25.
 
 **Schema inconsistencies.** Examples in RVS epoch docs write `has_epoch_rvs = 'true'`, whereas `all_source_flags.has_epoch_rvs` is a coded byte (absent from `all_source_rvs`)—follow the field definition. In `rvs_transit_description`, `ccd_invalid_reason` is a 3-CCD array per transit—preserve the array shape and decode each slot. In `nss_two_body_orbit`, follow the formal `solution_type` list.
 
+## Metallicity provenance
+
+Keep `gaia_source.ap_origin` with `mh` (§25.1.1, including the RR Lyrae metallicity-only case and missing metallicity for ESP-UCD). Check `#IncorrectAPsinGS` before interpreting hot-star values. Diagnostic join preserving absent modules ([release_errata.md](release_errata.md) §2):
+
+```sql
+SELECT g.source_id, g.ap_origin, g.mh,
+       x.libname_gspphot, x.mh_gspphot, x.feh_gspphot,
+       r.mh_gspspec, r.mh_gspspec_calib, r.feh_gspspec, r.flags_gspspec,
+       c.fem_gspspec, c.fem_gspspec_calib, h.feh_esphs, h.flags_esphs
+FROM gaiadr4.gaia_source AS g
+LEFT OUTER JOIN gaiadr4.ap_xp AS x ON x.source_id = g.source_id
+LEFT OUTER JOIN gaiadr4.ap_rvs AS r ON r.source_id = g.source_id
+LEFT OUTER JOIN gaiadr4.ap_chem AS c ON c.source_id = g.source_id
+LEFT OUTER JOIN gaiadr4.ap_hot AS h ON h.source_id = g.source_id
+WHERE g.source_id = <source_id>
+```
+
+Live TAP examples by `ap_origin` (2026-12-19). Verify the match for your sample and select the explicit module column for `[Fe/H]`:
+
+- **XP (`ap_xp`)** — `mh` matched `mh_gspphot`, distinct from `feh_gspphot` (both best-library posterior medians, §25.4.8). In `ap_xp_supp` (§25.4.10), per-library `feh_gspphot_*` exists for MARCS, A and OB, while only MARCS has an explicit `mh_gspphot_marcs`.
+- **RVS (`ap_rvs`)** — `mh` matched raw `mh_gspspec` (not `mh_gspspec_calib`); `feh_gspspec` is the global iron estimate (§25.4.6). Neutral-line `[Fe/M]` is separate (`ap_chem.fem_gspspec`, §25.4.1; `[Fe/H] = [Fe/M] + [M/H]`). Reject `fem_gspspec_calib` when raw `fem_gspspec` is `NULL` (`#APabundanceNoRaw`), and check 1-based merged flag chars 31–32 (Fe I) or 33–34 (Fe II).
+- **ESP-HS (`ap_hot`)** — `mh` matched `feh_esphs`, which scales all metals in the A and OB synthetic libraries (§25.4.5).
+
+Keep FLAME outputs and flags paired by branch, e.g. `ap_xp.mass_flame` with `flags_flame`, `ap_rvs.mass_flame_spec` with `flags_flame_spec` (§§25.4.6, 25.4.8). Preserve leading zeros and distinguish fitted evolutionary model fields (`mh_flame_model`, `mh_flame_model_spec`) from atmospheric estimates.
+
 ## Additional Non-Single-Star Tables
 
 For the four Exoplanet PV tables (`gaia_exoplanet_candidates`, `rv_constrained_single_systems`, `rv_constrained_multiple_systems`, `rv_combined_orbital_solutions`), see [special_catalogues.md](special_catalogues.md). **Cross-table homonym & unit warning**: `nss_masses(_supp).m2_lower` and `m2_upper` are in **`Solar Mass`** (16th/84th percentiles; $30\,M_J \approx 0.02865\,M_\odot$), whereas `rv_constrained_*.m2_lower` (and `m3_lower`) are in **`Jupiter Mass`** assuming zero flux ratio, and `rv_combined_orbital_solutions` has no `m2_lower` column. `nss_masses(_supp)` also lacks `solution_type`—trace back via `combination_method`, `m1_ref`, and `flag` (`A` = alternative solution). For `rad` vs. `deg` angles and `t_periastron*` epoch zero-point conflicts across NSS vs. RV PV tables, use `--errata` on the selected RV table.

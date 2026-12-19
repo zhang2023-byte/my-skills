@@ -23,3 +23,9 @@ Covers official Gaia DR4 Documentation release 1.0 (§12 Solar System Objects, �
 
 - **`pyGaiaEphemerisReader` & HATT** (`dr4-gaia-ephemeris-tool`, `dr4-time-transformation-HATT`): Load DR4 ORB2, HATT, INPOP19a, or natural-satellite ASCII ephemerides matching timescale and validity interval. HATT transforms between OBMT, $T_G$, and TCB; add source-dependent light travel time when a barycentric arrival time is needed.
 - **Solar analogue spectrum** (`dr4-solar-analogue-spectrum-from-sso`): Use ESA's distributed mean solar analogue (retaining the BP–RP instrumental transition) to reproduce Gaia's asteroid reflectance normalization.
+
+## 4. Checks from small-body papers
+
+- **Orbit fitting** (E16 §2, Figs. 2–3 and E32 §11). Check residuals by magnitude after fitting with transit covariance. Bright-object random errors can be underestimated by up to roughly a factor two. Test sensitivity there rather than rescaling the entire covariance. Search both asteroid and comet categories for ambiguous objects.
+- **Families** (E17 §3.3, App. B). `asteroid_family_proper_elements` retains solutions with proper eccentricity above unity. Exclude these from physical clustering. Inspect spectra individually before using taxonomic outliers to reject membership.
+- **Colours** (E60 Table 4, Fig. 15). Linear phase slopes are in mag/radian. For simultaneous reduced magnitudes with slopes β, compare BP−RP at common phase by subtracting (β_BP − β_RP) × (phase − reference phase) in radians. This derived correction assumes the fitted linear regime and cancellation of rotational modulation.

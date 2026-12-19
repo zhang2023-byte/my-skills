@@ -13,7 +13,7 @@ For general NSS flag decoding, covariance reconstruction and orbit-fitting tools
 
 Estimate occurrence rates via source-by-source injection–recovery on actual transit epochs; when injecting an unmodelled per-transit systematic floor (as in `DPACP-292`'s FGK `Orbital` demo within $\varpi > 10\text{ mas}$, $0.65 < M_1/M_\odot < 1.4$: adding $30\,\mu\text{as}$ for $G>9$ and $60\,\mu\text{as}$ for $G<9$ in quadrature, with $\sim 50\%$ multiplicity denominator reduction), report parent sample, model type, denominator correction, injection/recovery thresholds, and separate HRD false positives, multi-planet confusion, and period aliases rather than extrapolating a catalogue-wide completeness or error correction.
 
-## Exoplanet Candidate Catalogue (`DPACP-292`, submitted)
+## Exoplanet Candidate Catalogue (`DPACP-292`, E20)
 
 - **Catalogue entry & multi-origin structure**: `gaia_exoplanet_candidates` combines astrometric (`Gaia-ASOI`), spectroscopic (`Gaia-RVOI`), and transit (`Gaia-TROI`) channels across multiple origins (`origin` and `solution_type` can be semicolon-separated; includes `#24` `PDark`, `KnownOrbit`, and historical DR3 entries) and retains some identified false positives noted in `comments` (e.g., `SB2`, `EB`)—filter by channel, `origin`, `gaia_confirmed_id`, and `comments` before joining to orbit/mass tables, and never treat all rows as confirmed planets.
 
@@ -29,7 +29,7 @@ Estimate occurrence rates via source-by-source injection–recovery on actual tr
     $$K = 4.74047\,\frac{2\pi (a_0/\varpi)\sin i}{P\sqrt{1-e^2}}\quad (\text{km/s},\; a_0\text{ and }\varpi\text{ same angular unit},\; P\text{ in yr}),$$
     fitting independent RV zero-points and jitters per instrument plus astrometric jitter (naive multi-instrument RV stitching induces fake long-period trends); use [the photocentre model](orbits-and-masses.md) from `#24` when companion flux is non-negligible. Separate external-validation tiers (host match vs. Hipparcos–Gaia PMa vs. sparse RV trend vs. full orbit; HARPS-N validation in App. A is biased toward bright nearby solar-type hosts). For low-amplitude RVS SB1 planet vetting, see [radial-velocities.md](radial-velocities.md) §5.
 
-## Host-star HRD, masses and multi-body systems (`DPACP-292`, submitted)
+## Host-star HRD, masses and multi-body systems (`DPACP-292`, E20)
 
 - **Evolved, young & very low-mass hosts**: Subgiants/giants have no `exoplanet_candidate_hrd_proba` (rely on `lowmass_candidate_hrd_proba > 0.5`). For very low-mass primaries, companion flux can be non-negligible, invalidating dark-companion `lowmass_candidate_hrd_proba`. For young/pre-MS stars $>1.5\text{ mag}$ above the MS, both probabilities are prior-dominated and cluster near $\approx 0.25$ (with a selection gap at $0.9\text{–}1.3\text{ mag}$ above the MS); verify candidates against an independently selected **coeval empirical single-star sequence** (e.g., UCL/LCC shows heavy near-equal-mass binary contamination, though its exact FP rate should not be extrapolated to all young populations).
 

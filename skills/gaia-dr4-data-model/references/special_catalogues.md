@@ -37,7 +37,7 @@ The dedicated pipeline processes Sky Mapper images in nine selected regions. Sta
 
 ## Exoplanet Performance Verification Catalogues
 
-Four TAP tables accompany the submitted Gaia DR4 Exoplanet Candidate Catalogue PV paper (`DR4-DPACP-292`). Filter candidates and models explicitly before joining on `source_id` to avoid multiplying distinct candidates, orbital models, or components of the same host.
+Four TAP tables accompany the accepted Gaia DR4 Exoplanet Candidate Catalogue PV paper (`DR4-DPACP-292`). Filter candidates and models explicitly before joining on `source_id` to avoid multiplying distinct candidates, orbital models, or components of the same host.
 
 | Product | Grain and join / schema guardrails | Release 1.0 |
 | --- | --- | --- |

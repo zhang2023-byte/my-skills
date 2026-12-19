@@ -1,6 +1,6 @@
 # Astrometry, Parallax Bias & Special Regimes
 
-Covers core astrometry (`#3`, 202662345), parallax bias (`#1`, 202661211), nearest-star dynamics (`#10`, 202662807), bright-star VO sync (`#11`, 202662818), and crowded fields (`#27`, 202663576).
+Covers core astrometry (`#3`, 202662345), parallax bias (`#1`, 202661211), nearest-star dynamics (`#10`, 202662807), bright-star VO sync (`#11`, 202662818), and crowded fields (`#27`, 202663576); see [resources.md](resources.md) for all `#`/`E` paper IDs.
 
 ## 1. Core Astrometric Solution (`#3`)
 
@@ -12,7 +12,10 @@ Covers core astrometry (`#3`, 202662345), parallax bias (`#1`, 202661211), neare
 
 ## 2. Parallax Bias Correction & Error Propagation (`#1`)
 
-- **Per-source correction** (`#1` §1 Eq. 1): Apply $\varpi_i^{\rm corr} = \varpi_i - Z(\xi_i)$ using the signed `tentative_parallax_bias` (`gaia_source` or `all_source_astrometry`) for **core astrometric solutions only**. Example: $\varpi = 0.100\text{ mas}$, $Z = -0.055\text{ mas} \Rightarrow \varpi^{\rm corr} = 0.155\text{ mas}$. DR4 mean bias is ~25–30 µas more negative than DR3 (representative $G^* \le 20$ mean is −55 µas; all-sky mid-colour mean ranges from −62 to −40 µas).
+- **Per-source correction** (`#1` §1 Eq. 1): Apply $\varpi_i^{\rm corr} = \varpi_i - Z(\xi_i)$ using the signed `tentative_parallax_bias` (`gaia_source` or `all_source_astrometry`) for AGIS solutions (`E32` §4.1.1). For other origins see below. Example: $\varpi = 0.100\text{ mas}$, $Z = -0.055\text{ mas} \Rightarrow \varpi^{\rm corr} = 0.155\text{ mas}$. DR4 mean bias is ~25–30 µas more negative than DR3 (representative $G^* \le 20$ mean is −55 µas; all-sky mid-colour mean ranges from −62 to −40 µas).
+- **Route by adopted model** (`E2` §§12.1–12.2). Matched replacements retain the main ID. Check `gaia_source.astrometry_origin` separately from photometry and RV provenance. Distinguish an unavailable bias field from a physical zero.
+  - **SEAPipe** — `E32` §6.1 Fig. 24 explicitly recommends the AGIS correction. The comparison used reliable matches within 5 mas, with larger discrepancies at the bright and faint extremes. For `astrometry_origin = 'gaia_source_environment'`, the main-table bias can be `NULL` even with a finite parallax. Compute the published $Z$ with the [ESA code](https://www.cosmos.esa.int/web/gaia/dr4-parallax-bias-correction) when source-specific inputs are available. If colour is missing, report the limitation and test a plausible range separately. Avoid assigning a parent's bias to a different component.
+  - **NSS** — `E32` §10 found improved parallax consistency after bias correction in wide-binary tests. A shared system parallax for differently coloured components has an ambiguous zero point. Record the model and test the assumed bias. For SIF CF and NSD see §§3–4 below.
 - **CY31 applicability boundaries** (`#1` §§2.1–6.1):
   - Magnitude knots at $G^* = 11, 12.4, 13, 14, 16, 18, 20, 21$ (constant extrapolation outside; $G<8$ binaries hint at an extra ~−5 µas shift; $G>21$ lacks calibration; formal error rises steeply beyond $G=20$).
   - Colour input is `nu_eff_used_in_astrometry` clamped to $1.08\text{–}1.90\ \mu\text{m}^{-1}$ (midpoint $1.49\ \mu\text{m}^{-1}$); substituting astrometrically fitted pseudocolour degrades faint-end predictions. Large-amplitude variables may have mean $G$/colour unrepresentative of astrometric transits.
@@ -33,6 +36,7 @@ Covers core astrometry (`#3`, 202662345), parallax bias (`#1`, 202661211), neare
 
 ## 4. Nearest-Star Dynamics (NSD, `#10`)
 
+- **Version check**. [E13 v2](https://arxiv.org/abs/2612.03619v2) reports corrections to two candidate photocentric orbits. Check Table A.8 and [machine-readable material](https://doi.org/10.5281/zenodo.23489011) before using individual solutions. Do not infer that all archive NSD rows changed.
 - **Multi-row table & pre-corrected parallax** (`#10` §§2.1, 3.6, App. A): Covers 358 nearby stars (351 within 10 pc) with **3 rows per source** (`model_type` = `lin`, `acc`, `jrk`; 1,074 rows total). Select one model per source before joining. Parallaxes in NSD are **already bias-corrected** at epoch level ($w_{\rm corr}(t_i) = w(t_i) - f_w(t_i)\Delta\varpi$)—do not subtract `tentative_parallax_bias` again.
 - **3D propagation & aliases** (`#10` §§2.3, 3.1, 5.1): For high-proper-motion nearby stars, convert spectroscopic RV to kinematic RV ($v_{\rm kin} = v_{\rm obs} - v_{\rm grav} - v_{\rm conv}$) and propagate 3D Cartesian motion with light-travel time $\delta t = (v_{{\rm rad},0}/c)(t - t_0)$ before projecting onto scan angles. When searching epoch residuals for companions, inspect the window function and treat periods near 1 yr (empirically 310–410 d) as suspect due to parallax-ellipse coupling; acceleration/jerk terms can absorb long-period companions.
 
@@ -41,3 +45,14 @@ Covers core astrometry (`#3`, 202662345), parallax bias (`#1`, 202661211), neare
 - **Targeted sample & gates** (`#11` §§5, 6.3, 8): 49 published entries ($G \le 1.75$; α Cen A/B failed quality cuts): 20 six-parameter solutions (requiring `visibility_periods_used >= 8` and `astrometric_sigma5d_max < 50` mas) and 29 position-only (2p) solutions.
 - **ID namespace & epoch comparison** (`#11` §§6.4, 7.2, 8): `bright_source_astrometry.source_id` is a dedicated VO sync ID (use `matched_source_id` for core matches, verifying separation and $\Delta G$). Propagate external catalogues (e.g., Hipparcos J1991.25 → J2017.5) with full proper-motion and covariance propagation before comparing positions.
 - **Known release bug — α Crucis** (`#11` §7.1, Table A.1): VO sync transits filed under component B's dedicated `source_id` actually belong to component A. Exclude those records from independent B fits; combine with A only after aligning reference positions.
+
+## 6. Close sources, residual images and instrument diagnostics
+
+- **SEAPipe photometry** (E67 §2.4, Fig. 3). The fixed component flux ratio makes internal epoch fluxes fully correlated. No SEAPipe epoch photometry was released. Check the origin of any light curve and model companion recovery jointly in separation and contrast.
+- **SEAPipe errors** (`E67` §§4.2.1–2, Figs. 11–12). A bright primary can improve relative to its own AGIS fit. Secondary uncertainties can nearly duplicate the primary's out to ~350 mas, while anomalously large proper-motion errors become more common farther out. Estimate secondary errors independently before weighting a pair. The separation is diagnostic, not an exclusion radius.
+- **Diffuse light** (`E68` §§3.1–2, 4.2, Figs. 6–9, 11–13). The authors generally plotted reported S/N > 15 because measured scatter exceeded formal errors. Their 50% recovery curve required injected point-source flux recovered within 10%, so it cannot quantify completeness for extended emission. Check matched colour/magnitude controls, extreme-red residuals and sky footprints with many early transits. Their rerun excluding data before OBMT revolution 1330 removed a false extended feature. Such a rerun requires input observations.
+- **Instrument checks** (analysis suggestions). For 1D image residuals inspect AC centring and extreme colours before interpreting asymmetry as multiplicity (`E24` §§7.2–7.3.1, Fig. 18). Use Basic Angle Monitor measurements to locate jumps and inspect spin modulation. For trends longer than a day compare stellar astrometric estimates (`E72` §6). The independent AVU analysis finds ~14 µas RMS per ~24 s basic-angle measurement (`E81` §7). This measures monitor noise and supplies no per-source parallax correction.
+
+## 7. LMC parallax map as a covariance test
+
+`E21` §§2.1–2.3, Eqs. 1–3 and Fig. 4 start from a 5° proper-motion-selected sample, distinct from the neural-network `lmc_smc_members` sample. Subtract Z, require both `unreliable_g_photometry` and `unreliable_astrometry` false, `ipd_frac_multi_peak < 10`, G < 20 and `blended = 0`. Retain missing RV or 100–400 km/s inclusive. The additional `visibility_periods_used > 42` cut removes ~12% and reduces spatial artefacts. It exploits the south ecliptic pole geometry and would leave almost no sources at absolute ecliptic latitude below 35°. The mean LMC parallax (21.5 ± 1.0 µas, §7) is dominated by angular covariance. Preserve that term during smoothing and distinguish the sample mean from the model centre (21.06 ± 1.01 µas).
